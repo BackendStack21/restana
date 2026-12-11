@@ -614,5 +614,4 @@ Removed:
 
 # Support / Donate 💚
 You can support the maintenance of this project: 
-- PayPal: https://www.paypal.me/kyberneees
-- [TRON](https://www.binance.com/en/buy-TRON) Wallet: `TJ5Bbf9v4kpptnRsePXYDvnYcYrS5Tyxus`
+- GitHub Sponsors: https://github.com/sponsors/BackendStack21

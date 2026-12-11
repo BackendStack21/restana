@@ -8,8 +8,7 @@ assignees: ''
 ---
 
 **Have you contributed with at least a little donation to support the development of this project?**
-- Paypal: https://www.paypal.me/kyberneees
-- [TRON](https://www.binance.com/en/buy-TRON) Wallet: `TJ5Bbf9v4kpptnRsePXYDvnYcYrS5Tyxus`
+- GitHub Sponsors: https://github.com/sponsors/BackendStack21
 
 **Is your feature request related to a problem? Please describe.**  
 A clear and concise description of what the problem is. Ex. I'm always frustrated when [...]
