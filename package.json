@@ -22,7 +22,7 @@
   "scripts": {
     "lint": "standard",
     "format": "standard --fix",
-    "test": "cross-env NODE_ENV=testing nyc --check-coverage --lines 99 --branches 99 --functions 99 --statements 99 mocha specs/*.test.js",
+    "test": "NODE_ENV=testing nyc --check-coverage --lines 99 --branches 99 --functions 99 --statements 99 mocha specs/*.test.js",
     "test:types": "tsc",
     "check": "npm run lint && npm run test:types && npm test",
     "bench": "node performance/suites/res-send.js && node performance/suites/res-send-promise.js && node performance/route-scale.js",
@@ -67,7 +67,6 @@
     "benchmark": "^2.1.4",
     "body-parser": "^2.2.2",
     "chai": "^6.2.2",
-    "cross-env": "^10.1.0",
     "express": "^5.2.1",
     "express-jwt": "^8.5.1",
     "http-cache-middleware": "^1.4.1",
