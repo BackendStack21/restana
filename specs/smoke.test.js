@@ -1,6 +1,6 @@
 'use strict'
 
-/* global describe, it */
+const { describe, it } = require('node:test')
 const expect = require('chai').expect
 const request = require('supertest')
 const http = require('http')
@@ -11,7 +11,7 @@ describe('Restana Web Framework - Smoke', () => {
     server: http.createServer()
   })
 
-  it('service options are exposed through getServiceOptions', (done) => {
+  it('service options are exposed through getServiceOptions', (t, done) => {
     expect(typeof service.getConfigOptions().server).to.equal('object')
     expect(service.getConfigOptions().server).to.equal(service.getServer())
     done()
