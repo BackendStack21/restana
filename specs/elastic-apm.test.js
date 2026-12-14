@@ -1,6 +1,6 @@
 'use strict'
 
-/* global describe, it, beforeEach */
+const { describe, it, beforeEach } = require('node:test')
 const expect = require('chai').expect
 const request = require('supertest')
 const elasticApm = require('./../libs/elastic-apm')
