@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 7.0.1
+
+Security and bug fix release. Two fixes change responses some applications may rely on: errors only use
+`4xx` and `5xx` status codes, and `res.send(Promise.reject(404))` responds `500`. Details below.
 
 ### Security
 - Upgraded `0http` to 5.2.1: routers mounted at `/` no longer collapse `//admin` into `/admin`, which
