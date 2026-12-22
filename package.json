@@ -60,28 +60,28 @@
   ],
   "homepage": "https://github.com/BackendStack21/restana#readme",
   "dependencies": {
-    "0http": "^5.2.0"
+    "0http": "^5.2.1"
   },
   "devDependencies": {
-    "@types/node": "^26.4.1",
+    "@types/node": "^26.6.12",
     "benchmark": "^2.1.4",
     "body-parser": "^2.2.2",
-    "chai": "^6.2.2",
-    "express": "^5.2.1",
+    "chai": "^6.3.0",
+    "express": "^5.3.0",
     "express-jwt": "^8.5.1",
-    "http-cache-middleware": "^1.4.1",
-    "microtime": "^3.1.1",
+    "http-cache-middleware": "^2.0.0",
+    "microtime": "^4.0.1",
     "morgan": "^1.12.1",
     "openapi-validator-middleware": "^3.2.6",
     "pem": "^1.14.8",
     "response-time": "^2.3.4",
     "restana-swagger-validator": "^1.0.0",
     "serve-static": "^2.2.1",
-    "socket.io": "^4.8.3",
-    "socket.io-client": "^4.8.3",
+    "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4",
     "standard": "^17.1.2",
-    "supertest": "^7.2.2",
-    "typescript": "^7.0.2",
+    "supertest": "^7.3.2",
+    "typescript": "^7.1.2",
     "winston": "^3.19.0"
   }
 }
