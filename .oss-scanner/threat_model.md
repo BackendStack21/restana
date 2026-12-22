@@ -12,7 +12,7 @@
 - The production dependency `0http` is maintained by us and enrolled separately; report issues found through it, but note the root cause.
 
 ## How to exercise it
-- `npm test` runs the mocha suite in `specs/` (includes `specs/security.test.js` and `specs/security-review-2026.test.js`).
+- `npm test` runs the `node:test` suite in `specs/` (includes `specs/security.test.js` and `specs/security-review-2026.test.js`).
 - Minimal server: `const service = require('./index')(); service.get('/', (req, res) => res.send('ok')); service.start(3000)`.
 
 ## How you rate severity

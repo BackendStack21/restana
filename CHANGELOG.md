@@ -1,5 +1,36 @@
 # Changelog
 
+## 7.0.1
+
+Security and bug fix release. Two fixes change responses some applications may rely on: errors only use
+`4xx` and `5xx` status codes, and `res.send(Promise.reject(404))` responds `500`. Details below.
+
+### Security
+- Upgraded `0http` to 5.2.1: routers mounted at `/` no longer collapse `//admin` into `/admin`, which
+  skipped guards registered on `/admin` by the parent, and the sequential router no longer matches request
+  targets that do not start with `/`.
+- `res.send(stream)` destroys the source when the client disconnects or the response ends early. Sources,
+  and their file descriptors, used to leak on every aborted download.
+- Error responses drop the `Content-Length`, `Content-Encoding`, `Content-Range`, `ETag` and `Last-Modified`
+  headers of the abandoned body. A stale `Content-Length` desynchronized keep-alive connections.
+- `res.send(promise)` treats rejections with non-`Error` values as masked errors. They used to be sent to
+  the client as a successful response. This includes `Promise.reject(404)`, which now responds `500` like
+  `throw 404`; reject with `{ status: 404 }` or an `Error` instead.
+- A promise passed to `res.send()` that settles after the response was sent, e.g. by a timeout, no longer
+  causes an unhandled rejection that terminates the process. The same applies to rejections that cannot be
+  sent, e.g. with an `err.code` that HTTP/2 refuses as a status code.
+
+### Fixed
+- `res.send(stream)` fails instead of hanging when the source closes before its end, or was already
+  destroyed or consumed.
+- Only `4xx` and `5xx` values of `err.status`, `err.code` or `err.statusCode` are used as the status of an
+  error response; anything else is skipped, falling back to `500`. Numeric driver codes, e.g. MongoDB's
+  `121`, used to become the response status, and codes such as `200` reported failures as successes.
+  Use `res.send(body, code)` to respond with other status codes.
+
+### Dependencies
+- Updated all development dependencies, resolving every `npm audit` finding.
+
 ## 7.0.0
 
 Breaking release. See the [migration guide](MIGRATION.md).

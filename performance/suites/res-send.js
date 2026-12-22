@@ -12,7 +12,8 @@ const send = extensions.send({}, {}, {
   end () {},
   once () {},
   setHeader () {},
-  getHeader () {}
+  getHeader () {},
+  hasHeader () { return false }
 })
 
 const buffer = Buffer.from('Hello World!')

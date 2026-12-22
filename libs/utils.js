@@ -17,7 +17,9 @@ module.exports.toHttpStatusCode = (code, fallback = 500) => {
  * Resolves the HTTP status code of an error, using the first valid value of
  * `err.status`, `err.code` or `err.statusCode`. Non-numeric values such as
  * Node.js system error codes (e.g. 'ENOENT') are skipped instead of masking a
- * valid status code defined on another property.
+ * valid status code defined on another property. Only 4xx and 5xx codes are valid:
+ * anything else would report a failure as a success, a redirect or an interim
+ * response, e.g. when a database driver sets its own numeric `err.code`.
  *
  * @param {*} err
  * @returns {number}
@@ -25,10 +27,26 @@ module.exports.toHttpStatusCode = (code, fallback = 500) => {
 module.exports.errorStatusCode = (err) => {
   if (err) {
     for (const code of [err.status, err.code, err.statusCode]) {
-      if (Number.isInteger(code) && code >= 100 && code <= 999) return code
+      if (Number.isInteger(code) && code >= 400 && code <= 599) return code
     }
   }
   return 500
+}
+
+/**
+ * Wraps thrown or rejected values that are not `Error` instances, so they are
+ * always handled as failures and never sent to the client as a regular payload.
+ *
+ * @param {*} err
+ * @returns {Error}
+ */
+module.exports.toError = (err) => {
+  if (err instanceof Error) return err
+
+  return Object.assign(new Error('Non-error value thrown'), {
+    status: module.exports.errorStatusCode(err),
+    data: err
+  })
 }
 
 module.exports.forEachObject = (obj, cb) => {
