@@ -8,7 +8,7 @@
 
 const requestRouter = require('./libs/request-router')
 const securityHeaders = require('./libs/security-headers')
-const { deepFreezeObject, errorStatusCode } = require('./libs/utils')
+const { deepFreezeObject, toError } = require('./libs/utils')
 const exts = {
   request: {},
   response: require('./libs/response-extensions')
@@ -21,15 +21,7 @@ module.exports = (options = {}) => {
   // details are masked unless `debugErrors` is enabled outside production.
   config.errorHandler =
     config.errorHandler ||
-    ((err, req, res) => {
-      if (!(err instanceof Error)) {
-        err = Object.assign(new Error('Non-error value thrown'), {
-          status: errorStatusCode(err),
-          data: err
-        })
-      }
-      res.send(err)
-    })
+    ((err, req, res) => res.send(toError(err)))
 
   const server = config.server || require('http').createServer()
   const prp = config.prioRequestsProcessing ?? true

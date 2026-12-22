@@ -80,7 +80,7 @@ Optionally, learn through examples:
 - `server`: Allows to optionally override the HTTP server instance to be used.
 - `prioRequestsProcessing`: If `TRUE`, HTTP requests processing/handling is prioritized using `setImmediate`. Default value: `TRUE`
 - `defaultRoute`: Optional route handler when no route match occurs. Default value: `((req, res) => res.send(404))`
-- `errorHandler`: Optional global error handler function. Default value: `(err, req, res) => res.send(err)`. Values that are not `Error` instances are wrapped first. The response body is `{ code, message }`, where `code` is the first valid HTTP status code found in `err.status`, `err.code` or `err.statusCode` (falls back to `500`), and `message` is the matching status text (e.g. `Not Found`). Error messages and `err.data` are only exposed with `debugErrors: true` outside production, which prevents leaking internal details such as database connection strings, file paths or stack traces.
+- `errorHandler`: Optional global error handler function. Default value: `(err, req, res) => res.send(err)`. Values that are not `Error` instances are wrapped first. The response body is `{ code, message }`, where `code` is the first HTTP error status code (`400`-`599`) found in `err.status`, `err.code` or `err.statusCode` (falls back to `500`), and `message` is the matching status text (e.g. `Not Found`). Error messages and `err.data` are only exposed with `debugErrors: true` outside production, which prevents leaking internal details such as database connection strings, file paths or stack traces.
 - `router`: The [0http](https://github.com/BackendStack21/0http) router implementation, `'trie'` or `'sequential'`. Default value: `'trie'`. See [Routers](#routers).
 - `caseSensitive`: Trie router only. When `FALSE`, static path segments match case-insensitively (ASCII letters only). Default value: `TRUE`
 - `ignoreTrailingSlash`: Trie router only. When `TRUE`, `/users/` and `/users` are the same path. Default value: `TRUE`
@@ -206,8 +206,8 @@ Supported datatypes are:
 - String
 - Buffer
 - Object
-- Stream (errors on the stream are handled gracefully, terminating the response instead of leaving the connection hanging)
-- Promise (recursive promise resolution is capped at a depth of 3 to prevent event loop starvation)
+- Stream (errors and premature closes are passed to the `errorHandler`, or terminate the response if it already started. The stream is destroyed when the client disconnects)
+- Promise (recursive promise resolution is capped at a depth of 3 to prevent event loop starvation. Rejections are sent as errors, also when the reason is not an `Error`. Promises settled after the response ended are ignored)
 
 Boolean payloads are serialized as JSON. A number passed as the first argument remains the shorthand for an HTTP status code.
 
@@ -238,7 +238,9 @@ res.send(
 > An `undefined` body keeps the explicit status code: `res.send(undefined, 204)`
 
 ## Global error handling
-By default, restana responds with the standard status text (e.g. `{ "code": 404, "message": "Not Found" }`), preventing internal details from being leaked. The HTTP status code is preserved from the first valid status code found in `err.status`, `err.code`, or `err.statusCode` (defaults to `500`). Non-numeric values such as Node.js system error codes (`'ENOENT'`) are ignored.
+By default, restana responds with the standard status text (e.g. `{ "code": 404, "message": "Not Found" }`), preventing internal details from being leaked. The HTTP status code is preserved from the first error status code (`400`-`599`) found in `err.status`, `err.code`, or `err.statusCode` (defaults to `500`). Non-numeric values such as Node.js system error codes (`'ENOENT'`) and codes outside the `400`-`599` range are ignored.
+
+Headers describing the abandoned body (`Content-Length`, `Content-Encoding`, `Content-Range`, `ETag` and `Last-Modified`) are removed from error responses; all others are kept.
 
 To customize error responses, provide your own `errorHandler`:
 ```js

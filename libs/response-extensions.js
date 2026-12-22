@@ -1,6 +1,6 @@
 'use strict'
 
-const { forEachObject, toHttpStatusCode, errorStatusCode } = require('./utils')
+const { forEachObject, toHttpStatusCode, errorStatusCode, toError } = require('./utils')
 
 const CONTENT_TYPE_HEADER = 'content-type'
 const TYPE_JSON = 'application/json; charset=utf-8'
@@ -29,13 +29,27 @@ const FORBIDDEN_HEADERS = new Set([
   'upgrade'
 ])
 
+//
+// Headers describing the body a failed handler meant to send. Left on an error
+// response they corrupt it, e.g. a stale content-length makes the client read the
+// next response on the connection as the rest of this one.
+//
+const BODY_HEADERS = ['content-length', 'content-encoding', 'content-range', 'etag', 'last-modified']
+
+const dropBodyHeaders = (res) => {
+  for (const name of BODY_HEADERS) {
+    // removing an absent content-length would still disable Node.js automatic framing
+    if (res.hasHeader(name)) res.removeHeader(name)
+  }
+}
+
 const stringify = obj => {
   return JSON.stringify(obj)
 }
 
 const STATUS_TEXTS = require('http').STATUS_CODES
 
-const beforeEnd = (res, contentType, statusCode, data) => {
+const beforeEnd = (res, contentType, statusCode) => {
   if (contentType) {
     res.setHeader(CONTENT_TYPE_HEADER, contentType)
   }
@@ -67,6 +81,75 @@ const parseErr = (options, error) => {
   }
 }
 
+const isStream = (data) => typeof data?.pipe === 'function'
+
+// Releases a stream that will not be (fully) sent. Destroying a stream may emit
+// 'error', which would be an uncaught exception without a listener. The request is
+// never destroyed: that closes the socket, cutting off a response being written.
+const discardStream = (stream, req) => {
+  stream.on('error', NOOP)
+  if (stream !== req) stream.destroy?.()
+}
+
+const isClosed = (res) => res.destroyed === true || res.stream?.destroyed === true
+
+const sendStream = (options, req, res, stream, contentType, code, cb) => {
+  let settled = false
+
+  const fail = (err) => {
+    if (settled) return
+    settled = true
+
+    stream.unpipe?.(res)
+    if (!res.headersSent && !isClosed(res)) {
+      dropBodyHeaders(res)
+      res.removeHeader(CONTENT_TYPE_HEADER)
+      try {
+        const result = options.errorHandler(err, req, res)
+        if (result && typeof result.then === 'function') {
+          result.then(NOOP, handlerError => res.destroy(handlerError))
+        }
+      } catch (handlerError) {
+        res.destroy(handlerError)
+      }
+    } else {
+      res.destroy(err)
+    }
+    cb(err)
+  }
+
+  // The response is over: release the source, unless it was fully consumed
+  const complete = () => {
+    if (settled) return
+    settled = true
+    if (stream.readableEnded !== true) discardStream(stream, req)
+    cb()
+  }
+
+  // NOTE: must be attached first and never removed, late errors would be uncaught exceptions
+  stream.on('error', fail)
+
+  try {
+    beforeEnd(res, contentType, code)
+  } catch (err) {
+    discardStream(stream, req)
+    throw err
+  }
+
+  if (isClosed(res)) return complete()
+  // a consumed or destroyed source never ends the response
+  if (stream.destroyed === true || stream.readableEnded === true) {
+    return fail(stream.errored ?? new Error('Stream is not readable'))
+  }
+
+  stream.once('close', () => {
+    if (stream.readableEnded === false) fail(new Error('Stream closed prematurely'))
+  })
+  res.once('finish', complete)
+  res.once('close', complete)
+  stream.pipe(res)
+}
+
 /**
  * The friendly 'res.send' method
  * No comments needed ;)
@@ -79,6 +162,7 @@ module.exports.send = (options, req, res) => {
 
     if (data instanceof Error) {
       const err = parseErr(options, data)
+      dropBodyHeaders(res)
       contentType = TYPE_JSON
       code = err.statusCode
       data = err.data
@@ -117,51 +201,33 @@ module.exports.send = (options, req, res) => {
         } else if (typeof data === 'object') {
           if (Buffer.isBuffer(data)) {
             if (!contentType) contentType = TYPE_OCTET
-          } else if (typeof data.pipe === 'function') {
-            if (!contentType) contentType = TYPE_OCTET
-
+          } else if (isStream(data)) {
             // NOTE: we exceptionally handle the response termination for streams
-            beforeEnd(res, contentType, code, data)
-
-            let callbackCalled = false
-            const complete = (err) => {
-              if (callbackCalled) return
-              callbackCalled = true
-              cb(err)
-            }
-
-            data.once('error', (err) => {
-              data.unpipe(res)
-              if (!res.headersSent && !res.destroyed) {
-                res.removeHeader(CONTENT_TYPE_HEADER)
-                try {
-                  const result = options.errorHandler(err, req, res)
-                  if (result && typeof result.then === 'function') {
-                    result.catch(handlerError => res.destroy(handlerError))
-                  }
-                } catch (handlerError) {
-                  res.destroy(handlerError)
-                }
-              } else {
-                res.destroy(err)
-              }
-              complete(err)
-            })
-            res.once('finish', complete)
-            res.once('close', complete)
-            data.pipe(res)
-
-            return
+            return sendStream(options, req, res, data, contentType || TYPE_OCTET, code, cb)
           } else if (typeof data.then === 'function') {
             if (_promiseDepth >= MAX_PROMISE_DEPTH) {
               data = stringify({ code: 500, message: 'Internal Server Error' })
               contentType = TYPE_JSON
               code = 500
             } else {
-              headers = null
+              const settle = (value) => {
+                // the response was ended meanwhile, e.g. by a timeout middleware
+                if (res.writableEnded) {
+                  if (isStream(value)) discardStream(value, req)
+                  return
+                }
+                return send(value, code, null, cb, _promiseDepth + 1)
+              }
+
               return Promise.resolve(data)
-                .then(resolved => send(resolved, code, headers, cb, _promiseDepth + 1))
-                .catch(err => send(err, code, headers, cb, _promiseDepth + 1))
+                .then(settle)
+                .catch(err => settle(toError(err)))
+                .catch(err => {
+                  // The error could not be sent either: the response already started, or
+                  // e.g. `err.data` is not serializable with `debugErrors`. This promise is usually not
+                  // awaited, so rejecting would take the process down.
+                  if (!res.headersSent) send(new Error(err.message), 500, null, cb)
+                })
             }
           } else {
             if (!contentType) contentType = TYPE_JSON
@@ -175,7 +241,7 @@ module.exports.send = (options, req, res) => {
       }
     }
 
-    beforeEnd(res, contentType, code, data)
+    beforeEnd(res, contentType, code)
     // passing a callback to res.end() registers a 'finish' listener, skip it when unused
     if (cb === NOOP) res.end(data)
     else res.end(data, cb)

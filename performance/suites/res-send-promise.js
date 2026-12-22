@@ -10,7 +10,8 @@ const send = extensions.send({}, {}, {
   statusCode: 200,
   end () {},
   setHeader () {},
-  getHeader () {}
+  getHeader () {},
+  hasHeader () { return false }
 })
 
 const promise = Promise.resolve('Hello World!')
